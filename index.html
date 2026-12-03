@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Music">
+<meta name="theme-color" content="#141220">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>オフライン音楽プレイヤー</title>
+<style>
+  :root{
+    --bg:#141220; --panel:#1e1b2e; --panel2:#272340; --text:#ecebf5; --sub:#9a97b0;
+    --accent:#a78bfa; --warn:#f59e0b; --danger:#f87171;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
+  body{padding:env(safe-area-inset-top) 0 0;min-height:100vh}
+  header{padding:16px 16px 8px;display:flex;align-items:center;gap:8px}
+  header h1{font-size:22px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+  .btn{background:var(--accent);color:#141220;font-weight:700;padding:9px 14px;border-radius:999px;font-size:14px;white-space:nowrap}
+  .btn.ghost{background:var(--panel2);color:var(--text);font-weight:500}
+  .btn.danger{background:var(--danger);color:#141220}
+  .btn.small{padding:6px 10px;font-size:13px}
+  .tabs{display:flex;margin:0 16px 8px;background:var(--panel);border-radius:10px;padding:3px}
+  .tabs button{flex:1;padding:8px;border-radius:8px;font-size:14px;color:var(--sub)}
+  .tabs button.on{background:var(--panel2);color:var(--text);font-weight:600}
+  .storage{margin:0 16px 8px;font-size:12px;color:var(--sub)}
+  .search{margin:4px 16px 8px;display:block;width:calc(100% - 32px);padding:10px 12px;border-radius:10px;
+    border:none;background:var(--panel);color:var(--text);font-size:16px}
+  .bar{display:flex;gap:8px;align-items:center;margin:0 16px 8px;flex-wrap:wrap}
+  ul{list-style:none;margin:0;padding:0 0 180px}
+  li{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid #ffffff0d}
+  li.playing .t{color:var(--accent)}
+  .info{flex:1;min-width:0}
+  .t{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .s{font-size:12px;color:var(--sub);margin-top:2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .badge{font-size:10px;padding:1px 6px;border-radius:6px;background:var(--warn);color:#141220;font-weight:700}
+  .more,.mini{font-size:18px;padding:6px 8px;color:var(--sub)}
+  .empty{padding:40px 24px;color:var(--sub);text-align:center;line-height:1.7;font-size:14px}
+  .player{position:fixed;left:0;right:0;bottom:0;background:var(--panel);
+    padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #ffffff14}
+  .now{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .seek{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--sub);margin:6px 0}
+  .seek input{flex:1;accent-color:var(--accent)}
+  .ctrls{display:flex;justify-content:space-around;align-items:center}
+  .ctrls button{font-size:22px;padding:4px 10px;opacity:.85}
+  .ctrls button.on{color:var(--accent);opacity:1}
+  .ctrls .pp{font-size:30px;background:var(--accent);color:#141220;width:52px;height:52px;border-radius:50%;opacity:1}
+  .sheet-bg{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;z-index:10}
+  .sheet-bg.open{display:flex}
+  .sheet{background:var(--panel);width:100%;border-radius:16px 16px 0 0;
+    padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+  .sheet h2{font-size:17px;margin:0 0 12px}
+  .sheet h3{font-size:14px;margin:18px 0 6px}
+  .sheet label{display:block;font-size:12px;color:var(--sub);margin:10px 0 4px}
+  .sheet input[type=text],.sheet input[type=number],.sheet select{width:100%;padding:10px;border-radius:8px;border:none;
+    background:var(--panel2);color:var(--text);font-size:16px}
+  .row{display:flex;gap:8px;align-items:center}
+  .row>*{flex:1}
+  .actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+  .note{font-size:12px;color:var(--sub);line-height:1.6;margin-top:8px;white-space:pre-line}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:170px;background:#000c;padding:8px 14px;
+    border-radius:999px;font-size:13px;display:none;z-index:30;max-width:90%;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <button class="btn ghost small" id="backBtn" hidden>‹</button>
+  <h1 id="title">ライブラリ</h1>
+  <button class="btn ghost" id="menuBtn">⚙</button>
+  <button class="btn" id="addBtn">＋ 追加</button>
+  <input type="file" id="fileInput" accept="audio/*,video/*" multiple hidden>
+  <input type="file" id="restoreInput" hidden>
+</header>
+<div class="tabs" id="tabs">
+  <button data-tab="library" class="on">曲</button>
+  <button data-tab="playlists">プレイリスト</button>
+</div>
+<div class="storage" id="storage"></div>
+<input class="search" id="search" type="search" placeholder="曲名・アーティストで検索">
+<div class="bar" id="bar"></div>
+<ul id="list"></ul>
+
+<div class="player">
+  <div class="now" id="now">曲を選んでください</div>
+  <div class="seek"><span id="cur">0:00</span><input type="range" id="seek" min="0" max="1000" value="0"><span id="dur">0:00</span></div>
+  <div class="ctrls">
+    <button id="shuffleBtn">🔀</button>
+    <button id="prevBtn">⏮</button>
+    <button class="pp" id="ppBtn">▶</button>
+    <button id="nextBtn">⏭</button>
+    <button id="repeatBtn">🔁</button>
+  </div>
+</div>
+<audio id="audio" playsinline preload="auto"></audio>
+
+<!-- 曲の編集 -->
+<div class="sheet-bg" id="editBg">
+  <div class="sheet">
+    <h2>曲の編集</h2>
+    <label>曲名</label><input type="text" id="eTitle">
+    <label>アーティスト</label><input type="text" id="eArtist">
+    <label>再生範囲（秒）：録画の最初と最後の余分な部分をカット</label>
+    <div class="row">
+      <input type="number" id="eStart" step="0.1" min="0" placeholder="開始">
+      <input type="number" id="eEnd" step="0.1" min="0" placeholder="終了（空欄=最後まで）">
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn ghost small" id="setStart">今の位置を開始に</button>
+      <button class="btn ghost small" id="setEnd">今の位置を終了に</button>
+    </div>
+    <h3>プレイリストに追加</h3>
+    <div class="row">
+      <select id="ePlSelect"></select>
+      <button class="btn ghost small" id="eAddPl" style="flex:0">追加</button>
+    </div>
+    <p class="note" id="eInfo"></p>
+    <div class="actions">
+      <button class="btn" id="eSave">保存</button>
+      <button class="btn ghost" id="eCancel">キャンセル</button>
+      <button class="btn danger" id="eDelete" style="margin-left:auto">曲を削除</button>
+    </div>
+  </div>
+</div>
+
+<!-- メニュー -->
+<div class="sheet-bg" id="menuBg">
+  <div class="sheet">
+    <h2>メニュー</h2>
+    <h3>バックアップ</h3>
+    <p class="note">全曲とプレイリストを1つのファイル（.omb）にまとめて書き出します。「ファイル」App や iCloud Drive、PC に保存しておけば、アプリを消したり機種変更したりしても復元できます。
+曲が多いとファイルも大きくなります（今の合計：<span id="bkSize"></span>）。</p>
+    <div class="actions">
+      <button class="btn" id="exportBtn">書き出す</button>
+      <button class="btn ghost" id="importBtn">ファイルから復元</button>
+    </div>
+    <div id="bkReady" hidden>
+      <p class="note" id="bkInfo"></p>
+      <div class="actions"><button class="btn" id="saveBkBtn">ファイルを保存する</button></div>
+    </div>
+    <h3>使い方と容量の節約</h3>
+    <p class="note"><b>1. 録画を「音声だけ」にする（容量が大幅に減ります）</b>
+ショートカットAppで「メディアをエンコード」（音声のみをオン）→「ファイルを保存」のショートカットを作り、写真Appの録画の共有メニューから実行します。
+
+<b>2. このアプリに追加</b>
+「＋ 追加」から音声ファイル（m4a など）を選びます。動画のままでも入りますが、容量が大きくなります（オレンジの「動画」マーク）。
+
+<b>3. 元のファイルは削除してOK</b>
+曲はアプリの中に保存されます。写真Appは「最近削除した項目」からも消すと容量が空きます。
+
+<b>4. 余分な部分のカット・プレイリスト</b>
+曲の「…」から、再生範囲の設定やプレイリストへの追加ができます。
+
+⚠ ホーム画面からこのアプリを削除すると、保存した曲も消えます。定期的にバックアップしてください。</p>
+    <div class="actions"><button class="btn" id="menuClose">閉じる</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ================= IndexedDB =================
+const DB_NAME = "offline-music", TR = "tracks", PL = "playlists";
+let db;
+function openDB(){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 2);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains(TR)) d.createObjectStore(TR, { keyPath: "id" });
+      if (!d.objectStoreNames.contains(PL)) d.createObjectStore(PL, { keyPath: "id" });
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+function run(stores, mode, fn){
+  return new Promise((res, rej) => {
+    const t = db.transaction(stores, mode);
+    const out = fn(t);
+    t.oncomplete = () => res(out && out.result !== undefined ? out.result : out);
+    // 失敗の原因は abort の時点で t.error に入る（error の時点ではまだ null）
+    t.onabort = () => rej(t.error || new Error("保存処理が中断されました"));
+  });
+}
+const put = (store, v) => run(store, "readwrite", t => t.objectStore(store).put(v));
+const del = (store, id) => run(store, "readwrite", t => t.objectStore(store).delete(id));
+const get = (store, id) => run(store, "readonly", t => t.objectStore(store).get(id));
+const getAll = store => run(store, "readonly", t => t.objectStore(store).getAll());
+function getAllTrackMeta(){
+  return new Promise((res, rej) => {
+    const out = [], t = db.transaction(TR, "readonly");
+    t.objectStore(TR).openCursor().onsuccess = e => {
+      const c = e.target.result;
+      if (c){ const { blob, ...meta } = c.value; out.push(meta); c.continue(); }
+    };
+    t.oncomplete = () => res(out);
+    t.onerror = () => rej(t.error);
+  });
+}
+const newId = () => crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
+
+// ================= state =================
+const $ = id => document.getElementById(id);
+const audio = $("audio");
+let tracks = [], playlists = [];
+let view = "library"; // library | playlists | pl:<id>
+let queue = [], qIndex = -1, current = null, currentURL = null, queueSource = null;
+let shuffle = false, repeat = "off";
+let editing = null;
+
+const fmt = s => { if (!isFinite(s) || s < 0) s = 0; s = Math.floor(s); return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; };
+const mb = b => b >= 1024**3 ? (b/1024**3).toFixed(2) + "GB" : (b/1024/1024).toFixed(1) + "MB";
+const byId = id => tracks.find(t => t.id === id);
+const playLen = t => Math.max(0, (t.trimEnd ?? t.duration) - (t.trimStart || 0));
+function toast(msg, ms = 2200){ const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(()=>t.style.display="none", ms); }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+// ================= 曲の追加 =================
+function probeDuration(blob){
+  return new Promise(res => {
+    const a = document.createElement("audio"), u = URL.createObjectURL(blob);
+    a.preload = "metadata";
+    const done = d => { res(d); URL.revokeObjectURL(u); };
+    a.onloadedmetadata = () => done(a.duration);
+    a.onerror = () => done(0);
+    setTimeout(() => done(0), 15000);
+    a.src = u;
+  });
+}
+$("addBtn").onclick = () => $("fileInput").click();
+$("fileInput").onchange = async e => {
+  const files = [...e.target.files]; e.target.value = "";
+  if (!files.length) return;
+  toast(`${files.length}曲を追加中…`, 60000);
+  const plId = view.startsWith("pl:") ? view.slice(3) : null;
+  const added = [], failed = [];
+  for (const [i, f] of files.entries()){
+    toast(`追加中… ${i + 1}/${files.length}`, 600000);
+    try {
+      const duration = await probeDuration(f);
+      const t = { id: newId(), title: f.name.replace(/\.[^.]+$/, ""), artist: "", blob: f, type: f.type || "",
+        size: f.size, duration, trimStart: 0, trimEnd: null, addedAt: Date.now() };
+      await put(TR, t); added.push(t.id);
+    } catch(err){
+      failed.push(`・${f.name}（${errorText(err)}）`);
+    }
+  }
+  try {
+    if (plId && added.length){ const p = await get(PL, plId); if (p){ p.trackIds.push(...added); await put(PL, p); } }
+  } catch(err){
+    failed.push(`・プレイリストへの登録（${errorText(err)}）`);
+  }
+  await refresh();
+  if (failed.length){
+    $("toast").style.display = "none";
+    alert(`${files.length}件中 ${added.length}件を追加しました。\n失敗：\n${failed.join("\n")}`);
+  } else toast(plId ? "追加してプレイリストに入れました" : "追加しました");
+};
+function errorText(e){
+  if (e && e.name === "QuotaExceededError") return "保存できる容量が足りません";
+  return (e && (e.message || e.name)) || "原因不明のエラー";
+}
+
+// ================= 画面 =================
+async function refresh(){
+  tracks = (await getAllTrackMeta()).sort((a,b) => b.addedAt - a.addedAt);
+  playlists = (await getAll(PL)).sort((a,b) => a.createdAt - b.createdAt);
+  render();
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { view = b.dataset.tab; $("search").value = ""; render(); });
+$("backBtn").onclick = () => { view = "playlists"; render(); };
+$("search").oninput = render;
+
+function render(){
+  const isPl = view.startsWith("pl:");
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === (isPl ? "playlists" : view)));
+  $("backBtn").hidden = !isPl;
+  $("tabs").style.display = isPl ? "none" : "flex";
+  $("search").style.display = view === "library" ? "block" : "none";
+  const total = tracks.reduce((s,t) => s + t.size, 0);
+  const vids = tracks.filter(t => t.type.startsWith("video"));
+  $("storage").textContent = `${tracks.length}曲・${mb(total)}` + (vids.length ? `（うち動画 ${vids.length}件：音声のみに変換すると軽くなります）` : "");
+  $("storage").style.display = view === "library" ? "block" : "none";
+  if (view === "library") renderLibrary();
+  else if (view === "playlists") renderPlaylists();
+  else renderPlaylist(view.slice(3));
+}
+
+function trackRow(t, { onPlay, extra }){
+  const li = document.createElement("li");
+  if (current && current.id === t.id) li.classList.add("playing");
+  const isVideo = t.type.startsWith("video");
+  li.innerHTML = `<div class="info"><div class="t">${esc(t.title)}</div>
+    <div class="s">${t.artist ? `<span>${esc(t.artist)}</span>` : ""}<span>${fmt(playLen(t))}</span><span>${mb(t.size)}</span>
+    ${isVideo ? '<span class="badge">動画</span>' : ""}</div></div>`;
+  li.querySelector(".info").onclick = onPlay;
+  (extra || []).forEach(b => li.appendChild(b));
+  return li;
+}
+function miniBtn(label, fn){ const b = document.createElement("button"); b.className = "mini"; b.textContent = label; b.onclick = e => { e.stopPropagation(); fn(); }; return b; }
+
+function renderLibrary(){
+  $("title").textContent = "ライブラリ";
+  $("bar").innerHTML = "";
+  const list = $("list"); list.innerHTML = "";
+  if (!tracks.length){
+    list.innerHTML = `<div class="empty">まだ曲がありません。<br>「＋ 追加」から音声ファイルや画面録画を選んでください。<br>容量の節約方法は「⚙」へ。</div>`;
+    return;
+  }
+  const q = $("search").value.trim().toLowerCase();
+  const vis = q ? tracks.filter(t => (t.title + " " + t.artist).toLowerCase().includes(q)) : tracks;
+  vis.forEach(t => list.appendChild(trackRow(t, {
+    onPlay: () => playList(vis.map(x => x.id), t.id, "library"),
+    extra: [miniBtn("…", () => openEdit(t))]
+  })));
+}
+
+function renderPlaylists(){
+  $("title").textContent = "プレイリスト";
+  const bar = $("bar"); bar.innerHTML = "";
+  const nb = document.createElement("button"); nb.className = "btn ghost small"; nb.textContent = "＋ 新しいプレイリスト";
+  nb.onclick = async () => { const p = await createPlaylist(); if (p){ view = "pl:" + p.id; render(); } };
+  bar.appendChild(nb);
+  const list = $("list"); list.innerHTML = "";
+  if (!playlists.length){ list.innerHTML = `<div class="empty">プレイリストはまだありません。</div>`; return; }
+  playlists.forEach(p => {
+    const ids = p.trackIds.filter(byId);
+    const len = ids.reduce((s,id) => s + playLen(byId(id)), 0);
+    const li = document.createElement("li");
+    li.innerHTML = `<div class="info"><div class="t">📁 ${esc(p.name)}</div><div class="s">${ids.length}曲・${fmt(len)}</div></div>`;
+    li.querySelector(".info").onclick = () => { view = "pl:" + p.id; render(); };
+    li.appendChild(miniBtn("▶", () => ids.length && playList(ids, ids[0], p.id)));
+    list.appendChild(li);
+  });
+}
+
+function renderPlaylist(id){
+  const p = playlists.find(x => x.id === id);
+  if (!p){ view = "playlists"; return render(); }
+  $("title").textContent = p.name;
+  const ids = p.trackIds.filter(byId);
+  const bar = $("bar"); bar.innerHTML = "";
+  const mk = (label, cls, fn) => { const b = document.createElement("button"); b.className = "btn small " + cls; b.textContent = label; b.onclick = fn; bar.appendChild(b); };
+  mk("▶ 再生", "", () => ids.length && playList(ids, ids[0], p.id));
+  mk("＋ 曲を入れる", "ghost", () => openPicker(p));
+  mk("名前変更", "ghost", async () => {
+    const n = prompt("プレイリスト名", p.name); if (!n || !n.trim()) return;
+    p.name = n.trim(); await put(PL, p); await refresh();
+  });
+  mk("削除", "ghost", async () => {
+    if (!confirm(`プレイリスト「${p.name}」を削除しますか？（曲そのものは消えません）`)) return;
+    await del(PL, p.id); view = "playlists"; await refresh();
+  });
+  const list = $("list"); list.innerHTML = "";
+  if (!ids.length){ list.innerHTML = `<div class="empty">曲がありません。<br>「＋ 曲を入れる」か、曲の「…」から追加できます。</div>`; return; }
+  ids.forEach((tid, i) => {
+    const t = byId(tid);
+    const move = async d => {
+      const arr = p.trackIds.filter(byId); const j = i + d;
+      if (j < 0 || j >= arr.length) return;
+      [arr[i], arr[j]] = [arr[j], arr[i]]; p.trackIds = arr; await put(PL, p); await refresh();
+    };
+    list.appendChild(trackRow(t, {
+      onPlay: () => playList(ids, tid, p.id),
+      extra: [miniBtn("↑", () => move(-1)), miniBtn("↓", () => move(1)), miniBtn("✕", async () => {
+        p.trackIds = p.trackIds.filter(x => x !== tid); await put(PL, p); await refresh(); toast("プレイリストから外しました");
+      })]
+    }));
+  });
+}
+
+async function createPlaylist(){
+  const name = prompt("新しいプレイリストの名前");
+  if (!name || !name.trim()) return null;
+  const p = { id: newId(), name: name.trim(), trackIds: [], createdAt: Date.now() };
+  await put(PL, p); await refresh(); return p;
+}
+
+// プレイリストに曲を入れる（複数選択）
+function openPicker(p){
+  const bg = $("editBg");
+  const sheet = bg.querySelector(".sheet");
+  const saved = sheet.innerHTML;
+  const inPl = new Set(p.trackIds);
+  sheet.innerHTML = `<h2>「${esc(p.name)}」に入れる曲</h2><div id="pickList"></div>
+    <div class="actions"><button class="btn" id="pickOk">追加</button><button class="btn ghost" id="pickNo">キャンセル</button></div>`;
+  const pl = sheet.querySelector("#pickList");
+  tracks.forEach(t => {
+    const lab = document.createElement("label");
+    lab.style.cssText = "display:flex;gap:10px;align-items:center;font-size:15px;color:var(--text);margin:0;padding:10px 0;border-bottom:1px solid #ffffff0d";
+    lab.innerHTML = `<input type="checkbox" value="${t.id}" ${inPl.has(t.id) ? "checked disabled" : ""}> <span>${esc(t.title)}</span>`;
+    pl.appendChild(lab);
+  });
+  if (!tracks.length) pl.innerHTML = `<p class="note">先に「曲」タブで曲を追加してください。</p>`;
+  const close = () => { bg.classList.remove("open"); sheet.innerHTML = saved; bindEdit(); };
+  sheet.querySelector("#pickNo").onclick = close;
+  sheet.querySelector("#pickOk").onclick = async () => {
+    const sel = [...pl.querySelectorAll("input:checked:not(:disabled)")].map(x => x.value);
+    p.trackIds.push(...sel); await put(PL, p); close(); await refresh();
+    if (sel.length) toast(`${sel.length}曲を追加しました`);
+  };
+  bg.classList.add("open");
+}
+
+// ================= 再生 =================
+function shuffled(ids, firstId){
+  const rest = ids.filter(id => id !== firstId);
+  for (let i = rest.length - 1; i > 0; i--){ const j = Math.floor(Math.random()*(i+1)); [rest[i],rest[j]] = [rest[j],rest[i]]; }
+  return firstId ? [firstId, ...rest] : rest;
+}
+let baseQueue = [];
+function playList(ids, startId, source){
+  baseQueue = ids.slice(); queueSource = source;
+  queue = shuffle ? shuffled(ids, startId) : ids.slice();
+  qIndex = queue.indexOf(startId);
+  loadAndPlay(queue[qIndex]);
+}
+// 次の曲を読み込んでいる間は、前の曲の終了判定を無視する（曲飛び防止）
+let loadSeq = 0, switching = false;
+async function loadAndPlay(id){
+  const seq = ++loadSeq;
+  switching = true;
+  let t;
+  try { t = await get(TR, id); }
+  catch(e){ if (seq === loadSeq){ switching = false; toast("曲を読み込めませんでした"); } return; }
+  if (seq !== loadSeq) return; // 後から別の曲が選ばれた
+  if (!t){ switching = false; next(false); return; }
+  current = t;
+  if (currentURL) URL.revokeObjectURL(currentURL);
+  currentURL = URL.createObjectURL(t.blob);
+  audio.src = currentURL;
+  audio.onloadedmetadata = () => { audio.currentTime = t.trimStart || 0; };
+  switching = false;
+  try { await audio.play(); } catch(e){}
+  $("now").textContent = t.title + (t.artist ? "  —  " + t.artist : "");
+  setMediaSession(t);
+  render();
+}
+function next(auto){
+  if (!queue.length) return;
+  if (auto && repeat === "one"){ audio.currentTime = current.trimStart || 0; audio.play(); return; }
+  if (qIndex + 1 < queue.length) qIndex++;
+  else if (repeat === "all" || !auto){ qIndex = 0; if (shuffle) queue = shuffled(baseQueue); }
+  else { audio.pause(); audio.currentTime = current.trimStart || 0; return; } // ▶で聞き直せるように頭へ戻す
+  loadAndPlay(queue[qIndex]);
+}
+function prev(){
+  if (!current) return;
+  if (audio.currentTime - (current.trimStart || 0) > 3 || qIndex <= 0){ audio.currentTime = current.trimStart || 0; return; }
+  qIndex--; loadAndPlay(queue[qIndex]);
+}
+$("ppBtn").onclick = () => {
+  if (!current){ if (tracks.length) playList(tracks.map(t => t.id), tracks[0].id, "library"); return; }
+  audio.paused ? audio.play() : audio.pause();
+};
+$("nextBtn").onclick = () => next(false);
+$("prevBtn").onclick = prev;
+$("shuffleBtn").onclick = () => {
+  shuffle = !shuffle; $("shuffleBtn").classList.toggle("on", shuffle);
+  if (current && baseQueue.length){ queue = shuffle ? shuffled(baseQueue, current.id) : baseQueue.slice(); qIndex = queue.indexOf(current.id); }
+  toast(shuffle ? "シャッフル オン" : "シャッフル オフ");
+};
+$("repeatBtn").onclick = () => {
+  repeat = repeat === "off" ? "all" : repeat === "all" ? "one" : "off";
+  $("repeatBtn").classList.toggle("on", repeat !== "off");
+  $("repeatBtn").textContent = repeat === "one" ? "🔂" : "🔁";
+  toast({off:"リピート オフ", all:"全曲リピート", one:"1曲リピート"}[repeat]);
+};
+audio.onplay = () => { $("ppBtn").textContent = "⏸"; if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; };
+audio.onpause = () => { $("ppBtn").textContent = "▶"; if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; };
+audio.onended = () => { if (!switching) next(true); };
+let seeking = false;
+audio.ontimeupdate = () => {
+  if (!current || switching) return;
+  // 一時停止中（自然に最後まで再生した直後を含む）はここで次へ進まない
+  if (current.trimEnd != null && !audio.paused && audio.currentTime >= current.trimEnd){ next(true); return; }
+  const st = current.trimStart || 0, en = current.trimEnd ?? audio.duration;
+  const len = Math.max(0.01, en - st), pos = Math.max(0, audio.currentTime - st);
+  if (!seeking) $("seek").value = Math.round(pos / len * 1000);
+  $("cur").textContent = fmt(pos); $("dur").textContent = fmt(len);
+  if ("mediaSession" in navigator && navigator.mediaSession.setPositionState && isFinite(len)){
+    try { navigator.mediaSession.setPositionState({ duration: len, position: Math.min(pos, len), playbackRate: 1 }); } catch(e){}
+  }
+};
+$("seek").oninput = () => { seeking = true; };
+$("seek").onchange = () => {
+  seeking = false; if (!current) return;
+  const st = current.trimStart || 0, en = current.trimEnd ?? audio.duration;
+  audio.currentTime = st + ($("seek").value / 1000) * (en - st);
+};
+function setMediaSession(t){
+  if (!("mediaSession" in navigator)) return;
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: t.title, artist: t.artist || "", album: "オフライン音楽",
+    artwork: [{ src: "icon-512.png", sizes: "512x512", type: "image/png" }]
+  });
+  const ms = navigator.mediaSession;
+  ms.setActionHandler("play", () => audio.play());
+  ms.setActionHandler("pause", () => audio.pause());
+  ms.setActionHandler("nexttrack", () => next(false));
+  ms.setActionHandler("previoustrack", prev);
+  try { ms.setActionHandler("seekto", d => { audio.currentTime = (current.trimStart || 0) + d.seekTime; }); } catch(e){}
+}
+
+// ================= 曲の編集 =================
+function openEdit(t){
+  editing = t;
+  $("eTitle").value = t.title; $("eArtist").value = t.artist || "";
+  $("eStart").value = t.trimStart || ""; $("eEnd").value = t.trimEnd ?? "";
+  $("ePlSelect").innerHTML = playlists.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("") + `<option value="__new">＋ 新しいプレイリスト…</option>`;
+  $("eInfo").textContent = `元の長さ ${fmt(t.duration)}・${mb(t.size)}・${t.type || "不明な形式"}` +
+    (t.type.startsWith("video") ? "\n動画のまま保存されています。音声のみに変換して入れ直すと容量を大きく減らせます。" : "");
+  $("editBg").classList.add("open");
+}
+function closeEdit(){ $("editBg").classList.remove("open"); editing = null; }
+function bindEdit(){
+  $("eCancel").onclick = closeEdit;
+  const setPos = el => () => {
+    if (current && editing && current.id === editing.id) $(el).value = audio.currentTime.toFixed(1);
+    else toast("この曲を再生中に使えます");
+  };
+  $("setStart").onclick = setPos("eStart");
+  $("setEnd").onclick = setPos("eEnd");
+  $("eAddPl").onclick = async () => {
+    let pid = $("ePlSelect").value, p;
+    if (pid === "__new"){ p = await createPlaylist(); if (!p) return; }
+    else p = await get(PL, pid);
+    if (!p) return;
+    if (p.trackIds.includes(editing.id)){ toast("すでに入っています"); return; }
+    p.trackIds.push(editing.id); await put(PL, p); await refresh();
+    $("ePlSelect").innerHTML = playlists.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("") + `<option value="__new">＋ 新しいプレイリスト…</option>`;
+    $("ePlSelect").value = p.id;
+    toast(`「${p.name}」に追加しました`);
+  };
+  $("eSave").onclick = async () => {
+    const full = await get(TR, editing.id);
+    full.title = $("eTitle").value.trim() || full.title;
+    full.artist = $("eArtist").value.trim();
+    const s = parseFloat($("eStart").value), e = parseFloat($("eEnd").value);
+    full.trimStart = isFinite(s) && s > 0 ? s : 0;
+    full.trimEnd = isFinite(e) && e > full.trimStart ? e : null;
+    await put(TR, full);
+    if (current && current.id === full.id){
+      const { blob, ...m } = full; Object.assign(current, m);
+      $("now").textContent = full.title + (full.artist ? "  —  " + full.artist : ""); setMediaSession(full);
+    }
+    closeEdit(); await refresh(); toast("保存しました");
+  };
+  $("eDelete").onclick = async () => {
+    if (!confirm(`「${editing.title}」を削除しますか？（すべてのプレイリストからも消えます）`)) return;
+    const id = editing.id;
+    if (current && current.id === id){ loadSeq++; switching = false; audio.pause(); audio.removeAttribute("src"); current = null; $("now").textContent = "曲を選んでください"; }
+    queue = queue.filter(x => x !== id); baseQueue = baseQueue.filter(x => x !== id);
+    await del(TR, id);
+    for (const p of playlists) if (p.trackIds.includes(id)){ p.trackIds = p.trackIds.filter(x => x !== id); await put(PL, p); }
+    closeEdit(); await refresh(); toast("削除しました");
+  };
+}
+bindEdit();
+
+// ================= バックアップ =================
+// 形式: "OMB1" + JSON長(uint32 LE) + JSON + 各曲のデータを順番に連結
+// iOS の共有メニューはタップの直後にしか開けないので、「作成」と「保存」を分ける
+let backupFile = null;
+function clearBackup(){ backupFile = null; $("bkReady").hidden = true; }
+$("exportBtn").onclick = async () => {
+  clearBackup();
+  if (!tracks.length && !playlists.length){ toast("書き出すものがありません"); return; }
+  toast("バックアップを作成中…", 600000);
+  $("exportBtn").disabled = true;
+  try {
+    const all = await getAll(TR), pls = await getAll(PL);
+    let offset = 0; const parts = [], meta = [];
+    for (const t of all){
+      const { blob, ...m } = t;
+      meta.push({ ...m, offset, size: blob.size, type: blob.type || m.type });
+      parts.push(blob); offset += blob.size;
+    }
+    const json = new TextEncoder().encode(JSON.stringify({ app: "offline-music", version: 1, exportedAt: Date.now(), tracks: meta, playlists: pls }));
+    const head = new Uint8Array(8); head.set([79,77,66,49]); new DataView(head.buffer).setUint32(4, json.length, true);
+    const d = new Date(), name = `music-backup-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}.omb`;
+    backupFile = new File([head, json, ...parts], name, { type: "application/octet-stream" });
+    $("bkInfo").textContent = `準備できました：${name}（${mb(backupFile.size)}）`;
+    $("bkReady").hidden = false;
+    $("menuBg").classList.add("open");
+    toast("「ファイルを保存する」を押してください", 4000);
+  } catch(e){
+    toast("書き出しに失敗しました: " + errorText(e), 5000);
+  } finally {
+    $("exportBtn").disabled = false;
+  }
+};
+$("saveBkBtn").onclick = async () => {
+  const file = backupFile;
+  if (!file) return;
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })){
+      await navigator.share({ files: [file] }); // この前に await を入れない
+      toast("書き出しました");
+    } else {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      toast("ダウンロードを開始しました");
+    }
+  } catch(e){
+    if (e && e.name === "AbortError") toast("キャンセルしました");
+    else toast("保存に失敗しました: " + errorText(e), 5000);
+  }
+};
+$("importBtn").onclick = () => $("restoreInput").click();
+$("restoreInput").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try {
+    const head = new Uint8Array(await f.slice(0, 8).arrayBuffer());
+    if (String.fromCharCode(...head.slice(0,4)) !== "OMB1") throw new Error("このアプリのバックアップファイルではありません");
+    const len = new DataView(head.buffer).getUint32(4, true);
+    const data = JSON.parse(await f.slice(8, 8 + len).text());
+    const base = 8 + len;
+    const have = new Set((await getAllTrackMeta()).map(t => t.id));
+    const newTracks = data.tracks.filter(t => !have.has(t.id));
+    if (!confirm(`${data.tracks.length}曲（新しい曲 ${newTracks.length}曲）とプレイリスト${data.playlists.length}件を復元します。よろしいですか？`)) return;
+    toast("復元中…", 600000);
+    let n = 0;
+    for (const m of newTracks){
+      const { offset, size, ...rest } = m;
+      const buf = await f.slice(base + offset, base + offset + size).arrayBuffer();
+      await put(TR, { ...rest, size, blob: new Blob([buf], { type: m.type || "" }) });
+      n++; if (n % 5 === 0) toast(`復元中… ${n}/${newTracks.length}`, 600000);
+    }
+    const existing = await getAll(PL);
+    for (const p of data.playlists){
+      const cur = existing.find(x => x.id === p.id);
+      if (cur){ cur.trackIds = [...cur.trackIds, ...p.trackIds.filter(id => !cur.trackIds.includes(id))]; await put(PL, cur); }
+      else await put(PL, p);
+    }
+    await refresh();
+    toast(`復元しました（${n}曲を追加）`, 3000);
+  } catch(err){
+    toast("復元に失敗しました: " + (err && err.message || err), 5000);
+  }
+};
+
+// ================= メニュー =================
+$("menuBtn").onclick = () => { $("bkSize").textContent = mb(tracks.reduce((s,t) => s + t.size, 0)); $("menuBg").classList.add("open"); };
+$("menuClose").onclick = () => { $("menuBg").classList.remove("open"); clearBackup(); };
+document.querySelectorAll(".sheet-bg").forEach(bg => bg.addEventListener("click", e => {
+  if (e.target === bg){ if (bg.id === "menuBg") clearBackup(); if (bg.id === "editBg" && !editing){ bg.classList.remove("open"); const s = bg.querySelector(".sheet"); if (s.querySelector("#pickList")) s.querySelector("#pickNo").click(); } else bg.classList.remove("open"); if (bg.id === "editBg") editing = null; }
+}));
+
+// ================= 起動 =================
+(async () => {
+  db = await openDB();
+  if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch(e){} }
+  if ("serviceWorker" in navigator) { try { await navigator.serviceWorker.register("sw.js"); } catch(e){} }
+  await refresh();
+})();
+</script>
+</body>
+</html>
