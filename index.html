@@ -34,7 +34,7 @@
   .search{margin:4px 16px 8px;display:block;width:calc(100% - 32px);padding:10px 12px;border-radius:10px;
     border:none;background:var(--panel);color:var(--text);font-size:16px}
   .bar{display:flex;gap:8px;align-items:center;margin:0 16px 8px;flex-wrap:wrap}
-  ul{list-style:none;margin:0;padding:0 0 180px}
+  ul{list-style:none;margin:0;padding:0 0 240px}
   li{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid #ffffff0d}
   li.playing .t{color:var(--accent)}
   .info{flex:1;min-width:0}
@@ -48,10 +48,15 @@
   .now{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .seek{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--sub);margin:6px 0}
   .seek input{flex:1;accent-color:var(--accent)}
-  .ctrls{display:flex;justify-content:space-around;align-items:center}
-  .ctrls button{font-size:22px;padding:4px 10px;opacity:.85}
+  .ctrls{display:flex;justify-content:space-around;align-items:flex-start}
+  .ctrls button{display:flex;flex-direction:column;align-items:center;min-width:56px;font-size:22px;padding:4px 2px;opacity:.85}
+  .ctrls .ic{height:52px;display:flex;align-items:center;justify-content:center}
+  .ctrls small{font-size:10px;line-height:1.4;margin-top:2px;white-space:nowrap}
+  .speed{display:flex;justify-content:flex-end;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-top:6px}
+  .speed select{font-size:16px;padding:4px 8px;border-radius:8px;border:none;background:var(--panel2);color:var(--text)}
   .ctrls button.on{color:var(--accent);opacity:1}
-  .ctrls .pp{font-size:30px;background:var(--accent);color:#141220;width:52px;height:52px;border-radius:50%;opacity:1}
+  .ctrls .pp{opacity:1}
+  .ctrls .pp .ic{font-size:30px;background:var(--accent);color:#141220;width:52px;border-radius:50%}
   .sheet-bg{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;z-index:10}
   .sheet-bg.open{display:flex}
   .sheet{background:var(--panel);width:100%;border-radius:16px 16px 0 0;
@@ -65,7 +70,7 @@
   .row>*{flex:1}
   .actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
   .note{font-size:12px;color:var(--sub);line-height:1.6;margin-top:8px;white-space:pre-line}
-  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:170px;background:#000c;padding:8px 14px;
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:230px;background:#000c;padding:8px 14px;
     border-radius:999px;font-size:13px;display:none;z-index:30;max-width:90%;text-align:center}
 </style>
 </head>
@@ -91,12 +96,26 @@
   <div class="now" id="now">曲を選んでください</div>
   <div class="seek"><span id="cur">0:00</span><input type="range" id="seek" min="0" max="1000" value="0"><span id="dur">0:00</span></div>
   <div class="ctrls">
-    <button id="shuffleBtn">🔀</button>
-    <button id="prevBtn">⏮</button>
-    <button class="pp" id="ppBtn">▶</button>
-    <button id="nextBtn">⏭</button>
-    <button id="repeatBtn">🔁</button>
+    <button id="shuffleBtn"><span class="ic">🔀</span><small>シャッフル切</small></button>
+    <button id="prevBtn"><span class="ic">⏮</span><small>前の曲</small></button>
+    <button class="pp" id="ppBtn"><span class="ic">▶</span><small>再生</small></button>
+    <button id="nextBtn"><span class="ic">⏭</span><small>次の曲</small></button>
+    <button id="repeatBtn"><span class="ic">🔁</span><small>リピート切</small></button>
   </div>
+  <label class="speed">再生速度
+    <select id="speed">
+      <option value="0.8">0.8倍</option>
+      <option value="0.9">0.9倍</option>
+      <option value="1" selected>1.0倍</option>
+      <option value="1.1">1.1倍</option>
+      <option value="1.2">1.2倍</option>
+      <option value="1.3">1.3倍</option>
+      <option value="1.4">1.4倍</option>
+      <option value="1.5">1.5倍</option>
+      <option value="1.75">1.75倍</option>
+      <option value="2">2.0倍</option>
+    </select>
+  </label>
 </div>
 <audio id="audio" playsinline preload="auto"></audio>
 
@@ -415,6 +434,11 @@ function shuffled(ids, firstId){
   return firstId ? [firstId, ...rest] : rest;
 }
 let baseQueue = [];
+function setBtn(id, icon, label){
+  const b = $(id);
+  b.querySelector(".ic").textContent = icon;
+  b.querySelector("small").textContent = label;
+}
 function playList(ids, startId, source){
   baseQueue = ids.slice(); queueSource = source;
   queue = shuffle ? shuffled(ids, startId) : ids.slice();
@@ -463,17 +487,30 @@ $("nextBtn").onclick = () => next(false);
 $("prevBtn").onclick = prev;
 $("shuffleBtn").onclick = () => {
   shuffle = !shuffle; $("shuffleBtn").classList.toggle("on", shuffle);
+  setBtn("shuffleBtn", "🔀", shuffle ? "シャッフル入" : "シャッフル切");
   if (current && baseQueue.length){ queue = shuffle ? shuffled(baseQueue, current.id) : baseQueue.slice(); qIndex = queue.indexOf(current.id); }
   toast(shuffle ? "シャッフル オン" : "シャッフル オフ");
 };
 $("repeatBtn").onclick = () => {
   repeat = repeat === "off" ? "all" : repeat === "all" ? "one" : "off";
   $("repeatBtn").classList.toggle("on", repeat !== "off");
-  $("repeatBtn").textContent = repeat === "one" ? "🔂" : "🔁";
+  setBtn("repeatBtn", repeat === "one" ? "🔂" : "🔁", {off:"リピート切", all:"全曲リピート", one:"1曲リピート"}[repeat]);
   toast({off:"リピート オフ", all:"全曲リピート", one:"1曲リピート"}[repeat]);
 };
-audio.onplay = () => { $("ppBtn").textContent = "⏸"; if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; };
-audio.onpause = () => { $("ppBtn").textContent = "▶"; if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; };
+audio.onplay = () => { setBtn("ppBtn", "⏸", "一時停止"); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; };
+audio.onpause = () => { setBtn("ppBtn", "▶", "再生"); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; };
+// 曲を切り替えると速度が戻るので、defaultPlaybackRate にも入れておく。声の高さは変えない
+function setSpeed(v){
+  const opt = [...$("speed").options].find(o => Number(o.value) === Number(v));
+  const rate = opt ? Number(opt.value) : 1;
+  $("speed").value = String(rate);
+  audio.preservesPitch = true; audio.webkitPreservesPitch = true;
+  audio.defaultPlaybackRate = rate; audio.playbackRate = rate;
+  try { localStorage.setItem("speed", String(rate)); } catch(e){}
+}
+$("speed").onchange = () => setSpeed($("speed").value);
+let savedSpeed = 1; try { savedSpeed = localStorage.getItem("speed") || 1; } catch(e){}
+setSpeed(savedSpeed);
 audio.onended = () => { if (!switching) next(true); };
 let seeking = false;
 audio.ontimeupdate = () => {
@@ -485,7 +522,7 @@ audio.ontimeupdate = () => {
   if (!seeking) $("seek").value = Math.round(pos / len * 1000);
   $("cur").textContent = fmt(pos); $("dur").textContent = fmt(len);
   if ("mediaSession" in navigator && navigator.mediaSession.setPositionState && isFinite(len)){
-    try { navigator.mediaSession.setPositionState({ duration: len, position: Math.min(pos, len), playbackRate: 1 }); } catch(e){}
+    try { navigator.mediaSession.setPositionState({ duration: len, position: Math.min(pos, len), playbackRate: audio.playbackRate }); } catch(e){}
   }
 };
 $("seek").oninput = () => { seeking = true; };
